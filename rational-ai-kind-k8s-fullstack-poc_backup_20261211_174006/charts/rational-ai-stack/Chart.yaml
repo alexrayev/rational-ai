@@ -1,0 +1,6 @@
+apiVersion: v2
+name: rational-ai-stack
+description: Unified Multi-Tenant Full-Stack POC v2 (Postgres 17 PVC+RLS + Dynamic Keys + SSE Streaming + LiteLLM + Ollama on WSL2)
+type: application
+version: 0.3.0
+appVersion: "2.0.0"

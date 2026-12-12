@@ -1,0 +1,46 @@
+ollama:
+  # Connects kind pods on Windows WSL2 to host/WSL2 Ollama bound to 0.0.0.0:11434
+  apiBase: "http://host.docker.internal:11434"
+  modelName: "qwen2.5:14b-instruct"
+
+litellm:
+  image:
+    repository: ghcr.io/berriai/litellm
+    tag: main-latest
+    pullPolicy: IfNotPresent
+  masterKey: "sk-master-admin-key-change-me"
+  defaultTenantBudget: 25.0
+  defaultTenantRpm: 60
+  service:
+    port: 4000
+    nodePort: 30400
+
+postgres:
+  image: "postgres:17-alpine"
+  superuserPassword: "postgres_admin_secret"
+  appUser: "rational_app"
+  appPassword: "rational_secret"
+  appDb: "rational_ai"
+  litellmDb: "litellm"
+  persistence:
+    enabled: true
+    size: 5Gi
+    storageClassName: "standard"
+
+backend:
+  image:
+    repository: rational-ai-backend
+    tag: local
+    pullPolicy: IfNotPresent
+  service:
+    port: 8080
+    nodePort: 30080
+
+frontend:
+  image:
+    repository: rational-ai-frontend
+    tag: local
+    pullPolicy: IfNotPresent
+  service:
+    port: 80
+    nodePort: 30000

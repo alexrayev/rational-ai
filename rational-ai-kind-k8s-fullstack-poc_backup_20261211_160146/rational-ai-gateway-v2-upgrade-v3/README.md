@@ -1,0 +1,8 @@
+# Rational AI Gateway — V2 Multi-User Upgrade Bundle (`com.rationalai:rational-ai-gateway`)
+
+Uses a standalone `patch_pom.py` helper script (eliminating bash heredoc string escaping issues) and targets `/home/reyev/rational-ai/rational-ai-kind-k8s-fullstack-poc` and Kind deployment `rational-ai-stack-backend`.
+
+## Single-Command Upgrade
+```bash
+unzip rational-ai-gateway-v2-upgrade-v3.zip && cd rational-ai-gateway-v2-upgrade-v3 && chmod +x upgrade.sh && ./upgrade.sh --target /home/reyev/rational-ai/rational-ai-kind-k8s-fullstack-poc --kind-cluster kind --namespace default --deployment rational-ai-stack-backend
+```

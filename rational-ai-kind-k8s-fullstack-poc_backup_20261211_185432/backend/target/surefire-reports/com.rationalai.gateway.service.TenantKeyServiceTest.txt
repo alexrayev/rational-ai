@@ -1,0 +1,4 @@
+-------------------------------------------------------------------------------
+Test set: com.rationalai.gateway.service.TenantKeyServiceTest
+-------------------------------------------------------------------------------
+Tests run: 1, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 1.843 s -- in com.rationalai.gateway.service.TenantKeyServiceTest
