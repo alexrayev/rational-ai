@@ -1,0 +1,15 @@
+/app/src/main/java/com/rationalai/audit/AuditLogController.java
+/app/src/main/java/com/rationalai/audit/AuditLogService.java
+/app/src/main/java/com/rationalai/gateway/RationalAiApplication.java
+/app/src/main/java/com/rationalai/gateway/config/WebCorsConfig.java
+/app/src/main/java/com/rationalai/gateway/controller/ChatController.java
+/app/src/main/java/com/rationalai/gateway/security/TenantContext.java
+/app/src/main/java/com/rationalai/gateway/security/TenantHeaderFilter.java
+/app/src/main/java/com/rationalai/gateway/service/TenantKeyService.java
+/app/src/main/java/com/rationalai/security/AuthController.java
+/app/src/main/java/com/rationalai/security/MultiUserSecurityConfig.java
+/app/src/main/java/com/rationalai/user/UserRoleController.java
+/app/src/main/java/com/rationalai/user/UserRoleService.java
+/app/src/main/java/com/rationalai/workspace/ProjectAiService.java
+/app/src/main/java/com/rationalai/workspace/WorkspaceController.java
+/app/src/main/java/com/rationalai/workspace/WorkspaceProjectService.java

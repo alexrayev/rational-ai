@@ -41,6 +41,114 @@ function Card({ title, children }: { title: string; children: React.ReactNode })
   );
 }
 
+type DisplayRecord = Record<string, unknown>;
+
+function isDisplayRecord(value: unknown): value is DisplayRecord {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function isDisplayRecordEntry(entry: [string, unknown]): entry is [string, DisplayRecord] {
+  return isDisplayRecord(entry[1]);
+}
+
+function formatLabel(value: string) {
+  return value.replaceAll('_', ' ').replace(/\b\w/g, (letter) => letter.toUpperCase());
+}
+
+function parseStructuredValue(value: unknown): unknown {
+  if (typeof value !== 'string') return value;
+  const trimmed = value.trim();
+  if (!trimmed.startsWith('{') && !trimmed.startsWith('[')) return value;
+  try {
+    return JSON.parse(trimmed) as unknown;
+  } catch {
+    return value;
+  }
+}
+
+function displayRecords(value: unknown): DisplayRecord[] {
+  const parsed = parseStructuredValue(value);
+  if (!Array.isArray(parsed)) return [];
+  return parsed.map(parseStructuredValue).filter(isDisplayRecord);
+}
+
+function RecordValue({ value }: { value: unknown }) {
+  if (value === null || value === undefined || value === '') return <span className="text-slate-400">—</span>;
+  if (typeof value === 'string') {
+    const parsed = parseStructuredValue(value);
+    if (parsed !== value) return <RecordValue value={parsed} />;
+    return <span>{value}</span>;
+  }
+  if (typeof value === 'boolean') return <span>{value ? 'Yes' : 'No'}</span>;
+  if (typeof value === 'number') return <span>{String(value)}</span>;
+  if (Array.isArray(value)) {
+    if (!value.length) return <span className="text-slate-400">—</span>;
+    if (value.every(isDisplayRecord)) return <RecordCards records={value} />;
+    return (
+      <ul className="list-inside list-disc space-y-1">
+        {value.map((item, index) => (
+          <li key={index}><RecordValue value={item} /></li>
+        ))}
+      </ul>
+    );
+  }
+  if (isDisplayRecord(value)) {
+    return (
+      <dl className="grid gap-x-4 gap-y-2 sm:grid-cols-2">
+        {Object.entries(value).map(([key, item]) => (
+          <div key={key} className="min-w-0">
+            <dt className="text-xs font-medium uppercase tracking-wide text-slate-500">{formatLabel(key)}</dt>
+            <dd className="mt-0.5 break-words text-sm text-slate-700"><RecordValue value={item} /></dd>
+          </div>
+        ))}
+      </dl>
+    );
+  }
+  return <span>{String(value)}</span>;
+}
+
+function RecordCards({ records }: { records: DisplayRecord[] }) {
+  return (
+    <div className="grid gap-3 md:grid-cols-2">
+      {records.map((record, index) => {
+        const headingKey = ['title', 'name', 'milestone', 'sprint', 'use_case', 'id'].find((key) => record[key] !== undefined);
+        const heading = headingKey ? record[headingKey] : `Item ${index + 1}`;
+        return (
+          <article key={`${String(record.id ?? 'item')}-${index}`} className="rounded-lg border border-slate-200 bg-slate-50 p-4">
+            <h3 className="mb-3 font-semibold text-slate-900">{String(heading)}</h3>
+            <dl className="grid gap-x-4 gap-y-3 sm:grid-cols-2">
+              {Object.entries(record).filter(([key]) => key !== headingKey).map(([key, value]) => (
+                <div key={key} className="min-w-0">
+                  <dt className="text-xs font-medium uppercase tracking-wide text-slate-500">{formatLabel(key)}</dt>
+                  <dd className="mt-1 break-words text-sm text-slate-700"><RecordValue value={value} /></dd>
+                </div>
+              ))}
+            </dl>
+          </article>
+        );
+      })}
+    </div>
+  );
+}
+
+function RaciMatrix({ matrix: value }: { matrix: unknown }) {
+  const matrix = parseStructuredValue(value);
+  if (!isDisplayRecord(matrix)) return <EmptyState>No RACI assignments have been generated yet.</EmptyState>;
+  const assignments = Object.entries(matrix).filter(isDisplayRecordEntry);
+  const roles = [...new Set(assignments.flatMap(([, row]) => Object.keys(row)))];
+  if (!assignments.length || !roles.length) return <EmptyState>No RACI assignments have been generated yet.</EmptyState>;
+
+  return (
+    <DataTable
+      headers={['Activity', ...roles.map(formatLabel)]}
+      rows={assignments.map(([activity, row]) => [
+        formatLabel(activity),
+        ...roles.map((role) => typeof row[role] === 'string' ? row[role] : '—'),
+      ])}
+    />
+  );
+}
+
 function EmptyState({ children }: { children: React.ReactNode }) {
   return <p className="rounded-lg bg-slate-50 p-5 text-sm text-slate-500">{children}</p>;
 }
@@ -217,11 +325,12 @@ export const RunPhasesPage: React.FC<ProjectPageProps> = ({ project, onSaved }) 
     setLog(`Submitting ${phase === 'run-all' ? 'all lifecycle phases' : PHASE_LABELS[phase]} to the AI gateway...`);
     try {
       const path = phase === 'run-all' ? '/api/workspace/phases/run-all' : `/api/workspace/phases/${phase}`;
-      const updated = await apiRequest<ProjectData>(path, token, user.workspaceId, {
+      await apiRequest<ProjectData>(path, token, user.workspaceId, {
         method: 'POST',
         body: JSON.stringify({ description, stakeholderNotes }),
       });
-      setLog(`${phase === 'run-all' ? 'All lifecycle phases' : PHASE_LABELS[phase]} completed and saved.\n\n${JSON.stringify(updated[phase === 'run-all' ? 'schedule' : phase], null, 2)}`);
+      const completedPhase = phase === 'run-all' ? 'All lifecycle phases' : PHASE_LABELS[phase];
+      setLog(`${completedPhase} completed and saved successfully.`);
       await onSaved();
     } catch (requestError) {
       const detail = requestError instanceof Error ? requestError.message : 'Phase generation failed.';
@@ -262,7 +371,7 @@ export const RunPhasesPage: React.FC<ProjectPageProps> = ({ project, onSaved }) 
         </button>
       </Card>
       <Card title="Execution Log">
-        <pre role="status" className="min-h-24 overflow-auto whitespace-pre-wrap rounded-lg bg-slate-950 p-4 text-xs text-slate-100">{log || 'Ready. Select a phase to run it through the backend.'}</pre>
+        <div role="status" className="min-h-24 rounded-lg bg-slate-50 p-4 text-sm text-slate-700">{log || 'Ready. Select a phase to run it through the backend.'}</div>
       </Card>
     </div>
   );
@@ -270,7 +379,7 @@ export const RunPhasesPage: React.FC<ProjectPageProps> = ({ project, onSaved }) 
 
 export const RequirementsPage: React.FC<WorkspacePageProps> = ({ project }) => {
   const requirements = project?.requirements?.requirements ?? [];
-  const useCases = project?.requirements?.use_cases ?? [];
+  const useCases = displayRecords(project?.requirements?.use_cases ?? []);
   return (
     <div>
       <PageHeader title="Requirements" subtitle={project?.requirements?.ai_summary || 'Project requirements and use cases from the saved workspace project.'} />
@@ -282,7 +391,7 @@ export const RequirementsPage: React.FC<WorkspacePageProps> = ({ project }) => {
         ) : <EmptyState>Run the Requirements phase to generate requirements for this project.</EmptyState>}
       </Card>
       <Card title={`Use Cases (${useCases.length})`}>
-        {useCases.length ? <pre className="overflow-auto rounded bg-slate-50 p-4 text-xs">{JSON.stringify(useCases, null, 2)}</pre> : <EmptyState>No use cases have been generated yet.</EmptyState>}
+        {useCases.length ? <RecordCards records={useCases} /> : <EmptyState>No use cases have been generated yet.</EmptyState>}
       </Card>
     </div>
   );
@@ -305,7 +414,7 @@ export const ProjectTeamPage: React.FC<WorkspacePageProps> = ({ project }) => {
         ) : <EmptyState>Run the Team & Roles phase to generate project roles.</EmptyState>}
       </Card>
       <Card title="RACI Matrix">
-        {Object.keys(raci).length ? <pre className="overflow-auto rounded bg-slate-50 p-4 text-xs">{JSON.stringify(raci, null, 2)}</pre> : <EmptyState>No RACI assignments have been generated yet.</EmptyState>}
+        <RaciMatrix matrix={raci} />
       </Card>
     </div>
   );
@@ -314,7 +423,7 @@ export const ProjectTeamPage: React.FC<WorkspacePageProps> = ({ project }) => {
 export const ArchitecturePage: React.FC<WorkspacePageProps> = ({ project }) => {
   const architecture = project?.architecture;
   const components: ArchitectureComponent[] = architecture?.components ?? [];
-  const decisions = architecture?.decisions ?? [];
+  const decisions = displayRecords(architecture?.decisions ?? []);
   const techStack = architecture?.tech_stack ?? {};
   return (
     <div>
@@ -331,7 +440,7 @@ export const ArchitecturePage: React.FC<WorkspacePageProps> = ({ project }) => {
         ) : <EmptyState>Run the Architecture phase to generate components.</EmptyState>}
       </Card>
       <Card title={`Architecture Decisions (${decisions.length})`}>
-        {decisions.length ? <pre className="overflow-auto rounded bg-slate-50 p-4 text-xs">{JSON.stringify(decisions, null, 2)}</pre> : <EmptyState>No architecture decisions have been generated.</EmptyState>}
+        {decisions.length ? <RecordCards records={decisions} /> : <EmptyState>No architecture decisions have been generated.</EmptyState>}
       </Card>
     </div>
   );
@@ -363,16 +472,25 @@ export const DevelopmentPage: React.FC<WorkspacePageProps> = ({ project }) => {
 
 export const DeploymentPage: React.FC<WorkspacePageProps> = ({ project }) => {
   const deployment = project?.deployment;
-  const environments = deployment?.environments ?? [];
-  const pipeline = deployment?.pipeline_steps ?? [];
+  const environments = displayRecords(deployment?.environments ?? []);
+  const pipeline = displayRecords(deployment?.pipeline_steps ?? []);
   return (
     <div>
       <PageHeader title="Deployment" subtitle={deployment?.ai_suggestions || 'Target environments, delivery pipeline, and operational monitoring.'} />
       <Card title={`Environments (${environments.length})`}>
-        {environments.length ? <pre className="overflow-auto rounded bg-slate-50 p-4 text-xs">{JSON.stringify(environments, null, 2)}</pre> : <EmptyState>Run the Deployment phase to define environments.</EmptyState>}
+        {environments.length ? <RecordCards records={environments} /> : <EmptyState>Run the Deployment phase to define environments.</EmptyState>}
       </Card>
       <Card title={`CI/CD Pipeline (${pipeline.length} steps)`}>
-        {pipeline.length ? <pre className="overflow-auto rounded bg-slate-950 p-4 text-xs text-slate-100">{JSON.stringify(pipeline, null, 2)}</pre> : <EmptyState>No pipeline steps have been generated.</EmptyState>}
+        {pipeline.length ? (
+          <ol className="space-y-3">
+            {pipeline.map((step, index) => (
+              <li key={String(step.id ?? index)} className="flex gap-3 rounded-lg border border-slate-200 bg-slate-50 p-4">
+                <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-blue-100 text-sm font-bold text-blue-800">{index + 1}</span>
+                <div className="min-w-0 flex-1"><RecordCards records={[step]} /></div>
+              </li>
+            ))}
+          </ol>
+        ) : <EmptyState>No pipeline steps have been generated.</EmptyState>}
       </Card>
       <Card title="Infrastructure as Code"><pre className="overflow-auto whitespace-pre-wrap text-sm">{deployment?.infrastructure_as_code || 'Not generated'}</pre></Card>
       <Card title="Monitoring">
@@ -384,8 +502,8 @@ export const DeploymentPage: React.FC<WorkspacePageProps> = ({ project }) => {
 
 export const SchedulePage: React.FC<WorkspacePageProps> = ({ project }) => {
   const schedule = project?.schedule;
-  const milestones = schedule?.milestones ?? [];
-  const sprints = schedule?.sprints ?? [];
+  const milestones = displayRecords(schedule?.milestones ?? []);
+  const sprints = displayRecords(schedule?.sprints ?? []);
   return (
     <div>
       <PageHeader title="Schedule" subtitle={schedule?.ai_schedule || 'Project duration, milestones, and sprint plan.'} />
@@ -395,10 +513,10 @@ export const SchedulePage: React.FC<WorkspacePageProps> = ({ project }) => {
         <Card title="Sprints"><p className="text-2xl font-bold">{sprints.length}</p></Card>
       </div>
       <Card title="Milestones">
-        {milestones.length ? <pre className="overflow-auto rounded bg-slate-50 p-4 text-xs">{JSON.stringify(milestones, null, 2)}</pre> : <EmptyState>Run the Schedule phase to generate milestones.</EmptyState>}
+        {milestones.length ? <RecordCards records={milestones} /> : <EmptyState>Run the Schedule phase to generate milestones.</EmptyState>}
       </Card>
       <Card title="Sprint Plan">
-        {sprints.length ? <pre className="overflow-auto rounded bg-slate-50 p-4 text-xs">{JSON.stringify(sprints, null, 2)}</pre> : <EmptyState>No sprints have been generated.</EmptyState>}
+        {sprints.length ? <RecordCards records={sprints} /> : <EmptyState>No sprints have been generated.</EmptyState>}
       </Card>
     </div>
   );
